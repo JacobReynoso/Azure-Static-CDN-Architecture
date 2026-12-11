@@ -165,3 +165,18 @@ La primera petición va al origen (`TCP_MISS`) y la segunda se sirve desde la ca
 ```bash
 az afd endpoint purge -g rg-practica6-cdn --profile-name afd-practica6 --endpoint-name streammetrics-jr --content-paths '/*'
 ```
+
+## Capturas de evidencia
+
+| Evidencia | Captura |
+|---|---|
+| Contenedor `media` y carga de imágenes | ![media](docs/evidencias/fig01-media_contenedor.png) |
+| Parámetros del token SAS (firma oculta) | ![sas](docs/evidencias/fig02-sas.png) |
+| Static Website y archivos en `$web` | ![web](docs/evidencias/fig03-static_website.png) |
+| Perfil, endpoint, origen y ruta de Front Door | ![afd](docs/evidencias/fig04-front_door.png) |
+| Cuentas sin acceso público, solo HTTPS y TLS 1.2 | ![cuentas](docs/evidencias/fig05-cuentas_storage.png) |
+| Blob directo 409 / con SAS 200 | ![privacidad](docs/evidencias/fig06-curl_blob_409_sas_200.png) |
+| Dashboard servido por Front Door | ![sitio](docs/evidencias/fig07-sitio_cdn.png) |
+| Prueba XSS con `textContent` | ![xss](docs/evidencias/fig08-xss.png) |
+| Cache-Control en `$web` y purga de caché | ![cache](docs/evidencias/fig09-cache_control_purga.png) |
+| TCP_MISS → HIT y redirección HTTP → HTTPS | ![hit](docs/evidencias/fig10-cache_miss_hit_redirect.png) |
