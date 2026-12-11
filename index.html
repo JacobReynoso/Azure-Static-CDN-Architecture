@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StreamMetrics | Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="layout">
+    <header class="header">
+      <div class="brand">
+        <img class="brand__logo" id="logo" alt="Logotipo de StreamMetrics" width="40" height="40">
+        <span class="brand__name">StreamMetrics</span>
+      </div>
+      <nav class="nav" aria-label="Navegación principal">
+        <a class="nav__link nav__link--active" href="#resumen">Resumen</a>
+        <a class="nav__link" href="#trafico">Tráfico</a>
+        <a class="nav__link" href="#arquitectura">Arquitectura</a>
+      </nav>
+      <p class="user">Usuario: <span id="usuario"></span></p>
+    </header>
+
+    <aside class="sidebar" aria-label="Estado del sistema">
+      <h2 class="sidebar__title">Estado</h2>
+      <ul class="status">
+        <li class="status__item"><span>Región</span><strong id="region"></strong></li>
+        <li class="status__item"><span>Origen</span><strong id="origen"></strong></li>
+        <li class="status__item"><span>Última actualización</span><strong id="actualizado"></strong></li>
+      </ul>
+      <h2 class="sidebar__title">Mensaje</h2>
+      <p class="sidebar__msg" id="mensaje"></p>
+    </aside>
+
+    <main class="content">
+      <section id="resumen" aria-labelledby="t-resumen">
+        <h1 id="t-resumen">Resumen de métricas</h1>
+        <div class="cards">
+          <article class="card">
+            <h3 class="card__label">Usuarios activos</h3>
+            <p class="card__value" data-metric="usuarios"></p>
+          </article>
+          <article class="card">
+            <h3 class="card__label">Latencia media</h3>
+            <p class="card__value" data-metric="latencia"></p>
+          </article>
+          <article class="card">
+            <h3 class="card__label">Cache HIT</h3>
+            <p class="card__value" data-metric="cache"></p>
+          </article>
+          <article class="card">
+            <h3 class="card__label">Disponibilidad</h3>
+            <p class="card__value" data-metric="uptime"></p>
+          </article>
+        </div>
+      </section>
+
+      <section id="trafico" class="panel" aria-labelledby="t-trafico">
+        <h2 id="t-trafico">Tráfico</h2>
+        <img class="panel__img" id="img-trafico" alt="Gráfica de solicitudes por hora">
+      </section>
+
+      <section id="arquitectura" class="panel" aria-labelledby="t-arq">
+        <h2 id="t-arq">Arquitectura</h2>
+        <img class="panel__img" id="img-topologia" alt="Diagrama de topología de la solución">
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>StreamMetrics &middot; Sitio estático en Azure Blob Storage servido por Azure Front Door</p>
+    </footer>
+  </div>
+  <script src="script.js"></script>
+</body>
+</html>
