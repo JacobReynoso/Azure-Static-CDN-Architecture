@@ -135,6 +135,7 @@ El token tiene `sp=r` (solo lectura), `spr=https` y `se=2027-01-10T23:59Z`.
 
 - `https://streammetrics-jr-cke0dcadd5h4f2am.z03.azurefd.net/` → `HTTP/2 200`; las tres imágenes cargan desde `stmediajr2026.blob.core.windows.net` con el token SAS.
 - `http://streammetrics-jr-cke0dcadd5h4f2am.z03.azurefd.net/` → `HTTP/1.1 307 Temporary Redirect` con `Location: https://...`
+- Certificado administrado por Azure (`curl -svI`): conexión TLSv1.3, `CN=*.azurefd.net`, SAN `*.z03.azurefd.net`, emisor `Microsoft TLS G2 ECC CA OCSP 06`, vence el 16 de marzo de 2027.
 
 ### 4. Inyección DOM (XSS)
 
@@ -180,3 +181,4 @@ az afd endpoint purge -g rg-practica6-cdn --profile-name afd-practica6 --endpoin
 | Prueba XSS con `textContent` | ![xss](docs/evidencias/fig08-xss.png) |
 | Cache-Control en `$web` y purga de caché | ![cache](docs/evidencias/fig09-cache_control_purga.png) |
 | TCP_MISS → HIT y redirección HTTP → HTTPS | ![hit](docs/evidencias/fig10-cache_miss_hit_redirect.png) |
+| Certificado TLS administrado del endpoint `*.azurefd.net` | ![tls](docs/evidencias/fig11-certificado_tls.png) |
