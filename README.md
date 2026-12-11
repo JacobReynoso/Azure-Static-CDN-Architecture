@@ -1,0 +1,107 @@
+# Azure Static CDN Architecture
+
+Dashboard estático de **StreamMetrics** desplegado en Microsoft Azure. El frontend se aloja en Blob Storage con la función *Static Website* (`$web`), las imágenes viven en un contenedor privado (`media`) y todo el tráfico de usuarios entra por **Azure Front Door Standard** con HTTPS.
+
+> **Nota sobre la CDN:** la guía de la práctica menciona *Azure CDN Standard Microsoft / Akamai* con dominio `*.azureedge.net`. Azure CDN de Akamai y Edgio ya fueron retirados y *Azure CDN Standard from Microsoft (classic)* dejó de permitir la creación de perfiles nuevos el 15 de agosto de 2025. Microsoft indica usar **Azure Front Door Standard/Premium**, que es la CDN actual de Azure; por eso el punto de entrada usa el dominio `*.azurefd.net`.
+
+## Estructura del repositorio
+
+```
+/
+├── index.html   # Estructura semántica del dashboard
+├── styles.css   # Layout con CSS Grid y componentes con Flexbox
+├── script.js    # querySelector + textContent (sin innerHTML ni document.write)
+└── README.md
+```
+
+Las imágenes (`logo.png`, `trafico.png`, `topologia.png`) **no** están en el repositorio: se alojan en el contenedor privado `media` de Azure Blob Storage.
+
+## Diagrama de arquitectura
+
+```mermaid
+flowchart LR
+    C[Cliente / Navegador] -- HTTPS --> AFD[Azure Front Door Standard<br/>streammetrics-jr-*.azurefd.net]
+    AFD -- HTTPS --> WEB[(stfrontendjr2026<br/>contenedor $web)]
+    C -- HTTPS + token SAS de solo lectura --> MEDIA[(stmediajr2026<br/>contenedor media - privado)]
+```
+
+```
+Cliente ──HTTPS──► Azure Front Door (CDN) ──HTTPS──► Storage frontend ($web)
+   │
+   └──HTTPS + SAS (solo lectura, con expiración)──► Storage media (privado)
+```
+
+## Recursos desplegados
+
+| Recurso | Nombre | Configuración clave |
+|---|---|---|
+| Grupo de recursos | `rg-practica6-cdn` | Región `centralus` |
+| Cuenta multimedia | `stmediajr2026` | `allowBlobPublicAccess=false`, solo HTTPS, TLS 1.2 |
+| Contenedor | `media` | Privado (sin acceso anónimo) |
+| Cuenta frontend | `stfrontendjr2026` | Static Website activo, documento `index.html` |
+| Perfil CDN | `afd-practica6` | `Standard_AzureFrontDoor` |
+| Endpoint | `streammetrics-jr` | `https://streammetrics-jr-cke0dcadd5h4f2am.z03.azurefd.net` |
+| Origen | `web-storage` | `stfrontendjr2026.z19.web.core.windows.net` |
+| Ruta | `ruta-web` | HTTP→HTTPS (redirección), origen solo HTTPS, caché activa |
+
+## Guía de despliegue (Azure CLI desde Cloud Shell)
+
+```bash
+# 1. Grupo de recursos
+az group create -n rg-practica6-cdn -l centralus
+
+# 2. Cuenta multimedia privada + contenedor media
+az storage account create -n stmediajr2026 -g rg-practica6-cdn -l centralus \
+  --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false \
+  --https-only true --min-tls-version TLS1_2
+KEY=$(az storage account keys list -n stmediajr2026 -g rg-practica6-cdn --query [0].value -o tsv)
+az storage container create -n media --account-name stmediajr2026 --account-key $KEY
+az storage blob upload-batch -d media -s . --pattern "*.png" --account-name stmediajr2026 --account-key $KEY
+
+# 3. Token SAS de solo lectura (r), solo HTTPS y con expiración
+az storage container generate-sas -n media --account-name stmediajr2026 --account-key $KEY \
+  --permissions r --expiry 2027-01-10T23:59Z --https-only -o tsv
+# El token se inserta en script.js (MEDIA_BASE / SAS_TOKEN) solo en la copia que se sube a $web.
+# En el repositorio se mantienen los marcadores para no publicar la firma.
+
+# 4. Cuenta frontend con Static Website
+az storage account create -n stfrontendjr2026 -g rg-practica6-cdn -l centralus \
+  --sku Standard_LRS --kind StorageV2 --allow-blob-public-access false \
+  --https-only true --min-tls-version TLS1_2
+FKEY=$(az storage account keys list -n stfrontendjr2026 -g rg-practica6-cdn --query [0].value -o tsv)
+az storage blob service-properties update --account-name stfrontendjr2026 --account-key $FKEY \
+  --static-website --index-document index.html --404-document index.html
+az storage blob upload-batch -d '$web' -s . --pattern "*.[hcj]*[ls]" \
+  --account-name stfrontendjr2026 --account-key $FKEY
+
+# 5. Azure Front Door Standard
+az afd profile create -g rg-practica6-cdn --profile-name afd-practica6 --sku Standard_AzureFrontDoor
+az afd endpoint create -g rg-practica6-cdn --profile-name afd-practica6 \
+  --endpoint-name streammetrics-jr --enabled-state Enabled
+az afd origin-group create -g rg-practica6-cdn --profile-name afd-practica6 --origin-group-name og-web \
+  --probe-request-type HEAD --probe-protocol Https --probe-interval-in-seconds 100 --probe-path / \
+  --sample-size 4 --successful-samples-required 3 --additional-latency-in-milliseconds 50
+az afd origin create -g rg-practica6-cdn --profile-name afd-practica6 --origin-group-name og-web \
+  --origin-name web-storage --host-name stfrontendjr2026.z19.web.core.windows.net \
+  --origin-host-header stfrontendjr2026.z19.web.core.windows.net \
+  --priority 1 --weight 1000 --enabled-state Enabled --http-port 80 --https-port 443
+az afd route create -g rg-practica6-cdn --profile-name afd-practica6 --endpoint-name streammetrics-jr \
+  --route-name ruta-web --origin-group og-web --supported-protocols Http Https \
+  --https-redirect Enabled --forwarding-protocol HttpsOnly --link-to-default-domain Enabled \
+  --patterns-to-match "/*" \
+  --cache-configuration "{query-string-caching-behavior:UseQueryString,compression-settings:{is-compression-enabled:True,content-types-to-compress:[text/html,text/css,application/javascript]}}"
+```
+
+## Justificación técnica
+
+**CSS Grid para el layout general.** El dashboard tiene dos dimensiones (filas y columnas): header y footer ocupan todo el ancho y en medio conviven sidebar y contenido. Con `grid-template-areas` se define toda la estructura en un solo contenedor y, en pantallas pequeñas, una media query reordena las áreas a una columna sin tocar el HTML.
+
+**Flexbox para los componentes.** La barra de navegación, la marca y las tarjetas de métricas se alinean en un solo eje. `display: flex` con `gap`, `flex-wrap` y `flex: 1 1 180px` reparte las tarjetas y las acomoda en varias líneas cuando falta espacio.
+
+**Mitigación de XSS con `.textContent`.** Todos los datos dinámicos se insertan con `textContent`, que asigna texto plano: el navegador nunca interpreta la cadena como HTML, así que etiquetas como `<script>` o `<img onerror>` se muestran literalmente. No se usa `innerHTML` ni `document.write()`. Los nodos se obtienen con `querySelector()` / `querySelectorAll()`.
+
+**Imágenes privadas con SAS.** El contenedor `media` no admite acceso anónimo (`allowBlobPublicAccess=false`). El navegador solo puede leer las imágenes con un token SAS de permiso `r`, restringido a HTTPS y con fecha de expiración.
+
+## Pruebas de verificación
+
+_Se documentan en la siguiente sección una vez ejecutadas._
