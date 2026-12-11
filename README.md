@@ -73,6 +73,10 @@ az storage blob service-properties update --account-name stfrontendjr2026 --acco
   --static-website --index-document index.html --404-document index.html
 az storage blob upload-batch -d '$web' -s . --pattern "*.[hcj]*[ls]" \
   --account-name stfrontendjr2026 --account-key $FKEY
+for f in index.html styles.css script.js; do
+  az storage blob update -c '$web' -n $f --account-name stfrontendjr2026 --account-key $FKEY \
+    --content-cache-control "public, max-age=3600"
+done
 
 # 5. Azure Front Door Standard
 az afd profile create -g rg-practica6-cdn --profile-name afd-practica6 --sku Standard_AzureFrontDoor
@@ -104,4 +108,60 @@ az afd route create -g rg-practica6-cdn --profile-name afd-practica6 --endpoint-
 
 ## Pruebas de verificación
 
-_Se documentan en la siguiente sección una vez ejecutadas._
+URL pública: **https://streammetrics-jr-cke0dcadd5h4f2am.z03.azurefd.net**
+
+### 1. Privacidad del origen (acceso directo al blob)
+
+```bash
+$ curl -si https://stmediajr2026.blob.core.windows.net/media/topologia.png
+HTTP/1.1 409 Public access is not permitted on this storage account.
+<Error><Code>PublicAccessNotPermitted</Code>...
+```
+
+El blob privado rechaza la petición anónima con el código `PublicAccessNotPermitted`. Azure devuelve el estado HTTP **409** (y no 403) cuando el acceso público está deshabilitado a nivel de cuenta.
+
+### 2. Acceso autorizado con SAS
+
+```bash
+$ curl -sI "https://stmediajr2026.blob.core.windows.net/media/topologia.png?<SAS>"
+HTTP/1.1 200 OK
+Content-Length: 38390
+Content-Type: image/png
+```
+
+El token tiene `sp=r` (solo lectura), `spr=https` y `se=2027-01-10T23:59Z`.
+
+### 3. Sitio servido por la CDN y redirección a HTTPS
+
+- `https://streammetrics-jr-cke0dcadd5h4f2am.z03.azurefd.net/` → `HTTP/2 200`; las tres imágenes cargan desde `stmediajr2026.blob.core.windows.net` con el token SAS.
+- `http://streammetrics-jr-cke0dcadd5h4f2am.z03.azurefd.net/` → `HTTP/1.1 307 Temporary Redirect` con `Location: https://...`
+
+### 4. Inyección DOM (XSS)
+
+Desde la consola del navegador se ejecutó:
+
+```js
+mostrarMensaje("<script>alert('xss')</script><img src=x onerror=alert(1)>");
+```
+
+El texto apareció literalmente en el panel *Mensaje*, no se ejecutó ningún `alert` y el elemento `#mensaje` quedó con 0 nodos hijos, porque `textContent` solo crea un nodo de texto.
+
+### 5. Caché en el borde
+
+Los archivos de `$web` tienen `Cache-Control: public, max-age=3600`. Dos peticiones seguidas al mismo recurso:
+
+```bash
+$ for i in 1 2; do curl -sI "$CDN/styles.css?prueba=cache" | grep -iE '^HTTP/|cache-control|x-cache:'; sleep 2; done
+HTTP/2 200
+cache-control: public, max-age=3600
+x-cache: TCP_MISS
+HTTP/2 200
+cache-control: public, max-age=3600
+x-cache: TCP_REMOTE_HIT
+```
+
+La primera petición va al origen (`TCP_MISS`) y la segunda se sirve desde la caché de Front Door (`TCP_HIT` / `TCP_REMOTE_HIT`). Tras cambiar archivos en `$web` se purga la caché con:
+
+```bash
+az afd endpoint purge -g rg-practica6-cdn --profile-name afd-practica6 --endpoint-name streammetrics-jr --content-paths '/*'
+```
